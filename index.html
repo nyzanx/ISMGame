@@ -1,0 +1,1809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Supply Chain or Sinking? — Heizen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0A0F1E;
+    --teal: #1D9E75;
+    --teal-dim: rgba(29,158,117,0.15);
+    --teal-glow: rgba(29,158,117,0.4);
+    --white: #FFFFFF;
+    --alert: #E85D3A;
+    --alert-dim: rgba(232,93,58,0.15);
+    --gray: #4A5568;
+    --gray-light: #718096;
+    --panel: #0F1628;
+    --panel2: #141C34;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--white);
+    font-family: 'Inter', system-ui, sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  h1, h2, h3, h4, .heading {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+  }
+
+  /* ─── SCANLINE OVERLAY ─────────────────────────────────────── */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 3px,
+      rgba(0,0,0,0.07) 3px,
+      rgba(0,0,0,0.07) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ─── SCREEN SYSTEM ───────────────────────────────────────── */
+  .screen {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+    z-index: 1;
+  }
+  .screen.active {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  /* ─── FADE OVERLAY ────────────────────────────────────────── */
+  #fade-overlay {
+    position: fixed; inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1000;
+    transition: opacity 0.4s ease;
+  }
+  #fade-overlay.fading { opacity: 1; pointer-events: all; }
+
+  /* ─── PERSISTENT TOP BAR ──────────────────────────────────── */
+  #top-bar {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: 64px;
+    background: var(--panel);
+    border-bottom: 1px solid rgba(29,158,117,0.3);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 32px;
+    z-index: 500;
+    transform: translateY(-100%);
+    transition: transform 0.4s ease;
+  }
+  #top-bar.visible { transform: translateY(0); }
+
+  .wordmark {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 800;
+    font-size: 22px;
+    color: var(--white);
+    letter-spacing: -0.5px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .wordmark .sub { font-size: 11px; font-weight: 500; color: var(--gray-light); letter-spacing: 2px; text-transform: uppercase; display: block; }
+
+  .critical-badge {
+    background: var(--alert);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 3px 8px;
+    border-radius: 3px;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .critical-badge.visible {
+    opacity: 1;
+    animation: pulse-badge 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse-badge {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* Health meter */
+  #health-container {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    flex: 1; max-width: 320px;
+  }
+  .health-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--gray-light);
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  #health-bar-track {
+    width: 100%; height: 10px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 5px;
+    overflow: hidden;
+    position: relative;
+  }
+  #health-bar-fill {
+    height: 100%;
+    width: 100%;
+    background: var(--teal);
+    border-radius: 5px;
+    transition: width 0.6s ease, background 0.6s ease;
+  }
+  #health-pct {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--teal);
+    transition: color 0.6s ease;
+  }
+
+  /* Round counter */
+  #round-counter {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--gray-light);
+    text-align: right;
+    letter-spacing: 1px;
+  }
+  #round-counter .current-round {
+    color: var(--teal);
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1;
+    display: block;
+  }
+
+  /* ─── SCREEN 1: ATTRACT ───────────────────────────────────── */
+  #screen-attract {
+    background: var(--bg);
+    padding-top: 0;
+  }
+
+  .attract-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: auto 1fr auto;
+    height: 100%;
+    padding: 48px 48px 40px;
+    gap: 24px;
+  }
+
+  .attract-header {
+    grid-column: 1 / -1;
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 24px;
+    border-bottom: 1px solid rgba(29,158,117,0.2);
+  }
+
+  .attract-wordmark {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--white);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .attract-wordmark .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--teal);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+  @keyframes pulse-dot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.5); opacity: 0.6; }
+  }
+  .attract-meta {
+    font-size: 12px;
+    color: var(--gray-light);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .attract-hero {
+    grid-column: 1 / -1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 32px;
+    position: relative;
+  }
+
+  .attract-status-line {
+    font-size: 12px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--alert);
+    font-weight: 600;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .attract-status-line::before {
+    content: '';
+    display: inline-block;
+    width: 8px; height: 8px;
+    background: var(--alert);
+    border-radius: 50%;
+    animation: pulse-dot 1s ease-in-out infinite;
+  }
+
+  #attract-headline {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(52px, 6vw, 80px);
+    font-weight: 800;
+    color: var(--white);
+    text-align: center;
+    line-height: 1.1;
+    letter-spacing: -2px;
+    min-height: 2.2em;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  #typewriter-text { position: relative; }
+  #typewriter-cursor {
+    display: inline-block;
+    width: 4px;
+    height: 1em;
+    background: var(--teal);
+    margin-left: 4px;
+    vertical-align: text-bottom;
+    animation: blink 0.7s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .attract-subline {
+    font-size: 22px;
+    color: var(--gray-light);
+    text-align: center;
+    font-weight: 400;
+  }
+
+  .btn-cta {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    background: var(--teal);
+    color: var(--bg);
+    border: none;
+    padding: 20px 56px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.15s, box-shadow 0.15s;
+    clip-path: polygon(12px 0%, 100% 0%, calc(100% - 12px) 100%, 0% 100%);
+  }
+  .btn-cta:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px var(--teal-glow);
+  }
+  .btn-cta:active { transform: translateY(0); }
+  .btn-cta::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: rgba(255,255,255,0.15);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .btn-cta:hover::after { opacity: 1; }
+
+  /* Metric tiles */
+  .attract-metrics {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+  }
+
+  .metric-tile {
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.08);
+    padding: 20px 24px;
+    position: relative;
+    overflow: hidden;
+  }
+  .metric-tile::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .metric-tile.bad::before { background: var(--alert); }
+  .metric-tile.warn::before { background: #F6AD55; }
+  .metric-tile.ok::before { background: var(--teal); }
+
+  .metric-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--gray-light);
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+  .metric-value {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .metric-tile.bad .metric-value { color: var(--alert); }
+  .metric-tile.warn .metric-value { color: #F6AD55; }
+  .metric-tile.ok .metric-value { color: var(--teal); }
+  .metric-change {
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .metric-tile.bad .metric-change { color: var(--alert); }
+  .metric-tile.warn .metric-change { color: #F6AD55; }
+  .metric-tile.ok .metric-change { color: var(--teal); }
+
+  .metric-sparkline {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    height: 32px;
+    opacity: 0.3;
+  }
+
+  /* ─── SCREEN 2: REGISTRATION ──────────────────────────────── */
+  #screen-register {
+    align-items: center; justify-content: center;
+    background: var(--bg);
+  }
+
+  .register-card {
+    background: var(--panel);
+    border: 1px solid rgba(29,158,117,0.3);
+    padding: 56px 64px;
+    width: 640px;
+    position: relative;
+  }
+  .register-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--teal);
+  }
+
+  .register-eyebrow {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--teal);
+    font-weight: 600;
+    margin-bottom: 16px;
+  }
+
+  .register-title {
+    font-size: 36px;
+    font-weight: 800;
+    margin-bottom: 8px;
+    letter-spacing: -1px;
+  }
+
+  .register-sub {
+    font-size: 16px;
+    color: var(--gray-light);
+    margin-bottom: 40px;
+    line-height: 1.5;
+  }
+
+  .form-group {
+    margin-bottom: 24px;
+  }
+
+  .form-label {
+    display: block;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--gray-light);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .form-input, .form-select {
+    width: 100%;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: var(--white);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 24px;
+    font-weight: 600;
+    padding: 16px 20px;
+    outline: none;
+    transition: border-color 0.2s, background 0.2s;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  .form-input:focus, .form-select:focus {
+    border-color: var(--teal);
+    background: rgba(29,158,117,0.08);
+  }
+  .form-input::placeholder { color: rgba(255,255,255,0.2); font-weight: 400; }
+  .form-select option {
+    background: var(--panel2);
+    color: var(--white);
+    font-size: 18px;
+  }
+
+  .register-footer {
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--gray-light);
+    text-align: center;
+  }
+
+  /* ─── GAME SCREEN ─────────────────────────────────────────── */
+  #screen-game {
+    padding-top: 64px;
+    flex-direction: column;
+  }
+
+  /* Timer bar */
+  #timer-bar-track {
+    height: 4px;
+    background: rgba(255,255,255,0.1);
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  #timer-bar-fill {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    background: var(--alert);
+    width: 100%;
+    transform-origin: left;
+  }
+  #timer-bar-fill.running {
+    animation: timer-deplete 45s linear forwards;
+  }
+  @keyframes timer-deplete {
+    from { width: 100%; }
+    to { width: 0%; }
+  }
+
+  /* Alert panel */
+  #alert-panel {
+    background: rgba(232,93,58,0.08);
+    border-bottom: 1px solid rgba(232,93,58,0.3);
+    padding: 28px 48px;
+    flex-shrink: 0;
+    transform: translateY(-100%);
+    transition: transform 0.3s ease;
+  }
+  #alert-panel.visible { transform: translateY(0); }
+
+  .alert-header {
+    display: flex; align-items: center; gap: 16px;
+    margin-bottom: 12px;
+  }
+  .alert-badge {
+    background: var(--alert);
+    color: #fff;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    padding: 6px 14px;
+    text-transform: uppercase;
+    display: flex; align-items: center; gap: 8px;
+    animation: pulse-badge 2s ease-in-out infinite;
+  }
+  .alert-round-label {
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: var(--gray-light);
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  #alert-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(26px, 3vw, 38px);
+    font-weight: 800;
+    color: var(--white);
+    letter-spacing: -0.5px;
+    line-height: 1.2;
+    margin-bottom: 8px;
+  }
+
+  #alert-desc {
+    font-size: 18px;
+    color: var(--gray-light);
+    line-height: 1.6;
+    max-width: 80%;
+  }
+
+  /* Question panel */
+  #question-panel {
+    flex: 1;
+    padding: 32px 48px;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  #question-text {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(22px, 2.5vw, 30px);
+    font-weight: 700;
+    color: var(--white);
+    margin-bottom: 24px;
+    letter-spacing: -0.3px;
+  }
+
+  #answers-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    flex: 1;
+  }
+
+  .answer-card {
+    background: var(--panel);
+    border: 2px solid rgba(255,255,255,0.1);
+    padding: 24px 28px;
+    cursor: pointer;
+    display: flex; align-items: flex-start; gap: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, background 0.2s, transform 0.15s;
+  }
+  .answer-card:hover {
+    border-color: var(--teal);
+    background: var(--teal-dim);
+    transform: translateY(-2px);
+  }
+  .answer-card.selected {
+    border-color: var(--teal);
+    background: var(--teal-dim);
+  }
+  .answer-card.faded {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+  .answer-card.correct-highlight {
+    border-color: var(--teal);
+    background: rgba(29,158,117,0.2);
+  }
+
+  .answer-letter {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--teal);
+    min-width: 32px;
+    line-height: 1;
+  }
+  .answer-text {
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--white);
+    line-height: 1.4;
+  }
+
+  /* Reveal panel */
+  #reveal-panel {
+    position: absolute;
+    top: 64px; right: 0; bottom: 0;
+    width: 520px;
+    background: var(--panel2);
+    border-left: 1px solid rgba(29,158,117,0.3);
+    transform: translateX(100%);
+    transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+    display: flex; flex-direction: column;
+    z-index: 100;
+    overflow: hidden;
+  }
+  #reveal-panel.open { transform: translateX(0); }
+
+  .reveal-banner {
+    padding: 24px 28px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    flex-shrink: 0;
+  }
+  .reveal-banner.diagnosis {
+    background: rgba(29,158,117,0.15);
+    border-bottom-color: rgba(29,158,117,0.3);
+  }
+  .reveal-banner-label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--teal);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  #reveal-diagnosis-text {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--white);
+    line-height: 1.3;
+  }
+
+  .field-report {
+    flex: 1; overflow-y: auto;
+    padding: 24px 28px;
+  }
+  .field-report-header {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 16px;
+  }
+  .field-report-badge {
+    background: var(--teal);
+    color: var(--bg);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    padding: 4px 10px;
+    text-transform: uppercase;
+  }
+  .field-report-client {
+    font-size: 12px;
+    color: var(--gray-light);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  #reveal-field-text {
+    font-size: 15px;
+    color: rgba(255,255,255,0.8);
+    line-height: 1.7;
+  }
+
+  #reveal-next-btn {
+    margin: 24px 28px;
+    padding: 18px;
+    background: var(--teal);
+    color: var(--bg);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    border: none;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    flex-shrink: 0;
+    transition: opacity 0.2s, transform 0.15s;
+    opacity: 0;
+  }
+  #reveal-next-btn.visible {
+    opacity: 1;
+    animation: btn-appear 0.4s ease 0.2s both;
+  }
+  @keyframes btn-appear {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  #reveal-next-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 24px var(--teal-glow); }
+
+  /* ─── SCREEN 8: RESULTS ───────────────────────────────────── */
+  #screen-results {
+    background: var(--bg);
+    overflow-y: auto;
+  }
+
+  .results-inner {
+    padding: 80px 80px 60px;
+    min-height: 100%;
+    display: flex;
+    gap: 64px;
+  }
+
+  .results-left { flex: 1; }
+  .results-right { width: 380px; flex-shrink: 0; }
+
+  .results-eyebrow {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--teal);
+    font-weight: 700;
+    margin-bottom: 20px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .results-eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 24px; height: 2px;
+    background: var(--teal);
+  }
+
+  #results-headline {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(36px, 4vw, 52px);
+    font-weight: 800;
+    letter-spacing: -1.5px;
+    line-height: 1.1;
+    margin-bottom: 16px;
+  }
+
+  #results-subheadline {
+    font-size: 22px;
+    color: var(--gray-light);
+    line-height: 1.5;
+    margin-bottom: 40px;
+  }
+
+  .results-diagnosis-box {
+    background: var(--panel);
+    border: 1px solid rgba(29,158,117,0.3);
+    border-left: 4px solid var(--teal);
+    padding: 24px 28px;
+    margin-bottom: 32px;
+  }
+  .results-diag-label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--teal);
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+  #results-diagnosis-text {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--white);
+  }
+
+  .results-case-box {
+    background: var(--panel2);
+    border: 1px solid rgba(255,255,255,0.1);
+    padding: 24px 28px;
+    margin-bottom: 32px;
+  }
+  .results-case-label {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--gray-light);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  #results-case-client {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--teal);
+    margin-bottom: 8px;
+  }
+  #results-case-text {
+    font-size: 15px;
+    color: rgba(255,255,255,0.7);
+    line-height: 1.6;
+  }
+
+  .results-cta-section { margin-bottom: 20px; }
+  .btn-results-cta {
+    width: 100%;
+    padding: 24px;
+    background: var(--teal);
+    color: var(--bg);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    border: none;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 12px;
+    transition: transform 0.15s, box-shadow 0.15s;
+    animation: pulse-cta 2.5s ease-in-out infinite;
+  }
+  @keyframes pulse-cta {
+    0%, 100% { box-shadow: 0 0 0 0 var(--teal-glow); }
+    50% { box-shadow: 0 0 0 12px rgba(29,158,117,0); }
+  }
+  .btn-results-cta:hover { transform: translateY(-2px); box-shadow: 0 8px 32px var(--teal-glow); }
+
+  .results-cta-hint {
+    font-size: 14px;
+    color: var(--gray-light);
+    text-align: center;
+  }
+  .results-cta-hint strong { color: var(--teal); font-weight: 700; }
+
+  .btn-play-again {
+    width: 100%;
+    padding: 16px;
+    background: transparent;
+    color: var(--gray-light);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.15);
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-top: 16px;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .btn-play-again:hover { border-color: var(--teal); color: var(--white); }
+
+  /* Leaderboard */
+  .leaderboard-panel {
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.08);
+    overflow: hidden;
+  }
+  .leaderboard-header {
+    background: var(--panel2);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    padding: 16px 20px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .leaderboard-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--gray-light);
+  }
+  .leaderboard-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--teal);
+    animation: pulse-dot 1.5s ease-in-out infinite;
+    margin-left: auto;
+  }
+
+  .leaderboard-entry {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    transition: background 0.2s;
+  }
+  .leaderboard-entry:last-child { border-bottom: none; }
+  .leaderboard-entry.highlight { background: var(--teal-dim); }
+
+  .lb-rank {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--gray);
+    min-width: 28px;
+  }
+  .lb-rank.top { color: var(--teal); }
+  .lb-name-block { flex: 1; }
+  .lb-name {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--white);
+  }
+  .lb-company {
+    font-size: 12px;
+    color: var(--gray-light);
+    margin-top: 2px;
+  }
+  .lb-score {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--teal);
+  }
+
+  .lb-empty {
+    padding: 32px 20px;
+    text-align: center;
+    color: var(--gray-light);
+    font-size: 14px;
+  }
+
+  /* ─── FULLSCREEN LEADERBOARD ──────────────────────────────── */
+  #screen-leaderboard {
+    background: var(--bg);
+    align-items: center; justify-content: center;
+    flex-direction: column;
+    gap: 32px;
+  }
+  .lb-full-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 48px;
+    font-weight: 800;
+    color: var(--white);
+    letter-spacing: -1px;
+    text-align: center;
+  }
+  .lb-full-subtitle {
+    font-size: 16px;
+    color: var(--gray-light);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-top: -20px;
+  }
+  #lb-full-list {
+    width: 700px;
+    background: var(--panel);
+    border: 1px solid rgba(29,158,117,0.2);
+  }
+  .lb-full-press {
+    font-size: 14px;
+    color: var(--gray-light);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 8px;
+  }
+
+  /* ─── HEALTH COLOR STATES ─────────────────────────────────── */
+  .health-warn #health-bar-fill { background: #F6AD55; }
+  .health-warn #health-pct { color: #F6AD55; }
+  .health-crit #health-bar-fill { background: var(--alert); }
+  .health-crit #health-pct { color: var(--alert); }
+
+  /* ─── FLIP ANIMATION ──────────────────────────────────────── */
+  @keyframes flip-in {
+    from { transform: rotateX(90deg) translateY(-10px); opacity: 0; }
+    to { transform: rotateX(0deg) translateY(0px); opacity: 1; }
+  }
+  .flip-anim { animation: flip-anim 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+  @keyframes flip-anim {
+    0% { transform: translateY(-8px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+
+  /* ─── MISC UTILITIES ──────────────────────────────────────── */
+  .teal { color: var(--teal); }
+  .alert-color { color: var(--alert); }
+
+  /* Noise texture */
+  #noise-overlay {
+    position: fixed; inset: 0;
+    opacity: 0.025;
+    pointer-events: none;
+    z-index: 9998;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+  }
+
+  /* Metric flicker */
+  @keyframes flicker {
+    0%, 97%, 100% { opacity: 1; }
+    98% { opacity: 0.6; }
+    99% { opacity: 0.9; }
+  }
+  .metric-tile { animation: flicker 8s ease-in-out infinite; }
+  .metric-tile:nth-child(2) { animation-delay: 1.3s; }
+  .metric-tile:nth-child(3) { animation-delay: 3.1s; }
+  .metric-tile:nth-child(4) { animation-delay: 5.7s; }
+  .metric-tile:nth-child(5) { animation-delay: 2.4s; }
+
+  /* Corner accents */
+  .corner-accent {
+    position: absolute;
+    width: 16px; height: 16px;
+    border-color: var(--teal);
+    border-style: solid;
+    opacity: 0.5;
+  }
+  .corner-tl { top: 0; left: 0; border-width: 2px 0 0 2px; }
+  .corner-tr { top: 0; right: 0; border-width: 2px 2px 0 0; }
+  .corner-bl { bottom: 0; left: 0; border-width: 0 0 2px 2px; }
+  .corner-br { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(29,158,117,0.4); border-radius: 2px; }
+
+  /* Final round special styling */
+  #screen-game.final-round #alert-panel {
+    border-bottom-color: rgba(232,93,58,0.5);
+    background: rgba(232,93,58,0.1);
+  }
+</style>
+</head>
+<body>
+
+<!-- Noise overlay -->
+<div id="noise-overlay"></div>
+
+<!-- Fade overlay for transitions -->
+<div id="fade-overlay"></div>
+
+<!-- Persistent top bar (hidden on attract/register) -->
+<div id="top-bar">
+  <div class="wordmark">
+    NORCO FOODS
+    <span class="sub">CASE FILE #2026-ISM</span>
+    <span class="critical-badge" id="critical-badge">CRITICAL</span>
+  </div>
+  <div id="health-container">
+    <div class="health-label">Company Health</div>
+    <div id="health-bar-track">
+      <div id="health-bar-fill"></div>
+    </div>
+    <div id="health-pct">100%</div>
+  </div>
+  <div id="round-counter">
+    <span class="current-round" id="round-display">1</span>
+    ROUND OF 5
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- SCREEN 1: ATTRACT                                          -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="screen active" id="screen-attract">
+  <div class="attract-grid">
+    <div class="attract-header">
+      <div class="attract-wordmark">
+        <div class="dot"></div>
+        HEIZEN — SUPPLY CHAIN INTELLIGENCE
+      </div>
+      <div class="attract-meta">ISM World 2026 · Booth 60S · Live Case Simulation</div>
+    </div>
+
+    <div class="attract-hero">
+      <div class="attract-status-line">LIVE INCIDENT — NORCO FOODS</div>
+      <div id="attract-headline">
+        <span id="typewriter-text"></span><span id="typewriter-cursor"></span>
+      </div>
+      <div class="attract-subline">A supply chain leadership simulation · 5 rounds · 3 minutes</div>
+      <button class="btn-cta" id="btn-start-game">TAKE THE CASE →</button>
+    </div>
+
+    <div class="attract-metrics">
+      <div class="metric-tile bad">
+        <div class="corner-accent corner-tl"></div>
+        <div class="corner-accent corner-br"></div>
+        <div class="metric-label">OTIF Rate</div>
+        <div class="metric-value" id="m-otif">73.2%</div>
+        <div class="metric-change" id="m-otif-chg">↓ 12.4% vs target</div>
+      </div>
+      <div class="metric-tile bad">
+        <div class="corner-accent corner-tl"></div>
+        <div class="corner-accent corner-br"></div>
+        <div class="metric-label">Overstock Value</div>
+        <div class="metric-value" id="m-stock">$2.3M</div>
+        <div class="metric-change">↑ 34% MTD</div>
+      </div>
+      <div class="metric-tile warn">
+        <div class="corner-accent corner-tl"></div>
+        <div class="corner-accent corner-br"></div>
+        <div class="metric-label">PO Cycle Time</div>
+        <div class="metric-value" id="m-po">18.4d</div>
+        <div class="metric-change">↑ 6.1d vs avg</div>
+      </div>
+      <div class="metric-tile bad">
+        <div class="corner-accent corner-tl"></div>
+        <div class="corner-accent corner-br"></div>
+        <div class="metric-label">Data Discrepancies</div>
+        <div class="metric-value" id="m-disc">47</div>
+        <div class="metric-change">↑ CRITICAL</div>
+      </div>
+      <div class="metric-tile bad">
+        <div class="corner-accent corner-tl"></div>
+        <div class="corner-accent corner-br"></div>
+        <div class="metric-label">Report Delays</div>
+        <div class="metric-value" id="m-delay">+2.1d</div>
+        <div class="metric-change">↑ 3 open incidents</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- SCREEN 2: REGISTRATION                                     -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-register">
+  <div class="register-card">
+    <div class="corner-accent corner-tl"></div>
+    <div class="corner-accent corner-tr"></div>
+    <div class="corner-accent corner-bl"></div>
+    <div class="corner-accent corner-br"></div>
+    <div class="register-eyebrow">Analyst Identification Required</div>
+    <div class="register-title">Who's running this diagnosis?</div>
+    <div class="register-sub">NORCO Foods needs your expertise. The board meets in 3 hours.</div>
+    <div class="form-group">
+      <label class="form-label" for="input-name">First Name</label>
+      <input class="form-input" id="input-name" type="text" placeholder="Enter your name" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="input-company">Company</label>
+      <input class="form-input" id="input-company" type="text" placeholder="Your organization" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="input-role">Your Role</label>
+      <select class="form-select" id="input-role">
+        <option value="" disabled selected>Select your role</option>
+        <option value="CPO">CPO</option>
+        <option value="VP Supply Chain">VP Supply Chain</option>
+        <option value="Director Procurement">Director Procurement</option>
+        <option value="VP Operations">VP Operations</option>
+        <option value="Other">Other</option>
+      </select>
+    </div>
+    <button class="btn-cta" id="btn-register" style="width:100%; margin-top:8px;">START DIAGNOSIS →</button>
+    <div class="register-footer">Your results will appear on the leaderboard</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- SCREEN 3-7: GAME                                          -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-game">
+  <div id="timer-bar-track">
+    <div id="timer-bar-fill"></div>
+  </div>
+  <div id="alert-panel">
+    <div class="alert-header">
+      <div class="alert-badge">⚠ NORCO FOODS — ALERT</div>
+      <div class="alert-round-label" id="alert-round-label">ROUND 1 OF 5</div>
+    </div>
+    <div id="alert-title"></div>
+    <div id="alert-desc"></div>
+  </div>
+  <div id="question-panel">
+    <div id="question-text"></div>
+    <div id="answers-grid"></div>
+  </div>
+
+  <!-- Reveal panel slides in from right -->
+  <div id="reveal-panel">
+    <div class="reveal-banner diagnosis" id="reveal-banner">
+      <div class="reveal-banner-label" id="reveal-banner-label">DIAGNOSIS</div>
+      <div id="reveal-diagnosis-text"></div>
+    </div>
+    <div class="field-report">
+      <div class="field-report-header">
+        <div class="field-report-badge">FIELD REPORT</div>
+        <div class="field-report-client" id="reveal-client-name"></div>
+      </div>
+      <div id="reveal-field-text"></div>
+    </div>
+    <button id="reveal-next-btn">NEXT ROUND →</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- SCREEN 8: RESULTS                                         -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-results">
+  <div class="results-inner">
+    <div class="results-left">
+      <div class="results-eyebrow">CASE CLOSED — NORCO FOODS</div>
+      <div id="results-headline"></div>
+      <div id="results-subheadline"></div>
+
+      <div class="results-diagnosis-box">
+        <div class="results-diag-label">Primary Diagnosis</div>
+        <div id="results-diagnosis-text"></div>
+      </div>
+
+      <div class="results-case-box">
+        <div class="results-case-label">Matching Field Case</div>
+        <div id="results-case-client"></div>
+        <div id="results-case-text"></div>
+      </div>
+
+      <div class="results-cta-section">
+        <button class="btn-results-cta" id="btn-see-fix">SEE HOW WE FIXED THIS →</button>
+        <div class="results-cta-hint">Ask <strong>Nijansh</strong> at <strong>Booth 60S</strong></div>
+      </div>
+      <button class="btn-play-again" id="btn-play-again">↩ PLAY AGAIN</button>
+    </div>
+
+    <div class="results-right">
+      <div class="leaderboard-panel">
+        <div class="leaderboard-header">
+          <div class="leaderboard-title">Today's Analysts</div>
+          <div class="leaderboard-dot"></div>
+        </div>
+        <div id="results-leaderboard"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- SCREEN: FULL LEADERBOARD                                  -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-leaderboard">
+  <div class="lb-full-title">Today's Analysts</div>
+  <div class="lb-full-subtitle">ISM World 2026 · Heizen Booth 60S</div>
+  <div id="lb-full-list" class="leaderboard-panel">
+    <div class="leaderboard-header">
+      <div class="leaderboard-title">Supply Chain Leaderboard</div>
+      <div class="leaderboard-dot"></div>
+    </div>
+    <div id="lb-full-entries"></div>
+  </div>
+  <div class="lb-full-press">Press any key to close</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// GAME DATA
+// ═══════════════════════════════════════════════════════════════
+const ROUNDS = [
+  {
+    id: 1,
+    alertTitle: "WEEKLY OTIF REPORT IS 2 DAYS LATE. BOARD MEETING IN 3 HOURS.",
+    alertDesc: "Your logistics team can't produce the OTIF report. The data is somewhere — but nobody can find it fast enough.",
+    question: "Where is your OTIF data right now?",
+    answers: [
+      { letter: 'A', text: 'Live dashboard updated hourly' },
+      { letter: 'B', text: 'Someone is pulling it from 3 ERPs into Excel' },
+      { letter: 'C', text: 'The logistics team is emailing it over' },
+      { letter: 'D', text: 'We have a BI tool but nobody trusts the numbers' }
+    ],
+    getDiagnosis: (idx) => idx === 0
+      ? "Lucky. But can your team explain WHY OTIF dropped 12% last month without a 2-day investigation?"
+      : "This is the most common answer we hear.",
+    getHealthPenalty: (idx) => idx === 0 ? 15 : 0,
+    diagnosisLabel: idx => idx === 0 ? "NOTED — BUT THERE'S MORE" : "DIAGNOSIS CONFIRMED",
+    fieldClient: "ITC Limited",
+    fieldText: "ITC Limited's operations team had OTIF data fragmented across ERP systems. Delays were only visible after they'd already cascaded. Heizen built them a unified operations intelligence layer — real-time OTIF tracking, root cause classification, predictive delay identification. Their ops lead said: 'We went from managing by looking backwards to seeing what's going to happen before it does.'"
+  },
+  {
+    id: 2,
+    alertTitle: "$2.3M TIED UP IN SLOW-MOVING INVENTORY. SKU-447 CRITICALLY OVERSTOCKED.",
+    alertDesc: "The warehouse is full of Oat Clusters nobody ordered. Your forecast didn't catch the channel shift.",
+    question: "Why didn't your forecast catch this?",
+    answers: [
+      { letter: 'A', text: "Our model doesn't update when channel mix shifts" },
+      { letter: 'B', text: 'We forecast at category level, not SKU level' },
+      { letter: 'C', text: 'The sales team overrode the forecast manually' },
+      { letter: 'D', text: "We don't have a formal forecasting process" }
+    ],
+    getDiagnosis: () => "Every answer here is a real root cause. You know this space.",
+    getHealthPenalty: () => 0,
+    diagnosisLabel: () => "DIAGNOSIS CONFIRMED",
+    fieldClient: "Hindustan Unilever",
+    fieldText: "Hindustan Unilever operated with 1,063 SKUs across distribution channels. Static forecasting models couldn't adapt to dynamic consumption patterns. Manual coordination across planning teams created inventory imbalances across distribution nodes. Heizen built an AI-powered demand forecasting platform — SKU-level forecasting, time-series modeling across product categories, dynamic demand prediction across markets. Their Supply Chain Planning Lead said: 'Heizen made our existing systems dramatically smarter. The planning clarity it gives our teams is something we couldn't have achieved manually.'"
+  },
+  {
+    id: 3,
+    alertTitle: "CRITICAL INGREDIENT PO #4471 IS 11 DAYS DELAYED. PRODUCTION LINE AT RISK.",
+    alertDesc: "A purchase order for a critical ingredient is stuck somewhere in the approval process. Nobody knows where.",
+    question: "Where is PO #4471 right now?",
+    answers: [
+      { letter: 'A', text: "In an approval email thread nobody has actioned" },
+      { letter: 'B', text: 'Waiting on a second signature nobody can locate' },
+      { letter: 'C', text: "In the system but the status hasn't updated in a week" },
+      { letter: 'D', text: "Nobody knows — we're making calls to find out" }
+    ],
+    getDiagnosis: () => "The approval is lost. The production clock is running. This is a workflow problem.",
+    getHealthPenalty: () => 0,
+    diagnosisLabel: () => "DIAGNOSIS CONFIRMED",
+    fieldClient: "Raphe mPhibr",
+    fieldText: "Raphe mPhibr coordinated capital procurement across multiple teams — technical reviewers, finance controllers, leadership approvals. Procurement requests were initiated through email threads with no structured data. No visibility into approval status across departments. No audit trail. Heizen built a structured procurement ticketing platform — centralized request portal, configurable approval workflows, sequential and parallel routing, complete audit trail. Automated notifications for delays so managers could act before problems escalated."
+  },
+  {
+    id: 4,
+    alertTitle: "FINANCE IS QUESTIONING YOUR NUMBERS. THREE TEAMS. THREE DIFFERENT COST FIGURES.",
+    alertDesc: "Your CFO just called. Supply chain, operations, and finance all have different cost-per-unit figures for last quarter. Someone is wrong. Nobody knows who.",
+    question: "Why do three teams have three different numbers?",
+    answers: [
+      { letter: 'A', text: "Each team pulls from a different system" },
+      { letter: 'B', text: "Someone updated the master Excel and didn't tell anyone" },
+      { letter: 'C', text: "The ERP and the BI tool aren't synced" },
+      { letter: 'D', text: "All of the above, honestly" }
+    ],
+    getDiagnosis: (idx) => idx === 3
+      ? "You've been here before. All of these are true simultaneously — and that's the real problem."
+      : "One piece of the puzzle. The others are usually true too.",
+    getHealthPenalty: () => 0,
+    diagnosisLabel: (idx) => idx === 3 ? "DIAGNOSIS CONFIRMED — BONUS INSIGHT" : "DIAGNOSIS CONFIRMED",
+    isSpecial: (idx) => idx === 3,
+    fieldClient: "DHL",
+    fieldText: "DHL's operations teams ran critical planning, reporting, and data consolidation workflows entirely on Excel. Without structured validation or change tracking, errors entered the system silently — surfacing only after they had already impacted downstream planning cycles. Senior reviewers were pulled into manual checks that should never have needed human eyes. Heizen built an intelligent validation and audit logging system directly inside DHL's existing Excel environment — no new software, no change in user behavior. Field-level validation rules, real-time error feedback, automatic audit logging. Chor Hung Choy, Senior Manager at DHL said: 'What was once a highly manual, time-consuming, and often tedious process has now been streamlined into an efficient and scalable solution.'"
+  },
+  {
+    id: 5,
+    alertTitle: "NORCO FOODS — FINAL DIAGNOSIS REQUIRED. THE BOARD IS WAITING.",
+    alertDesc: "You've seen the symptoms. Now make the call. What is the primary problem killing NORCO Foods?",
+    question: "What's the root cause?",
+    answers: [
+      { letter: 'A', text: "Visibility — we're always reacting, never predicting" },
+      { letter: 'B', text: "Forecasting — our demand signals are too slow and too broad" },
+      { letter: 'C', text: "Procurement — our cycle time is broken and untraceable" },
+      { letter: 'D', text: "Data integrity — nobody trusts the numbers" }
+    ],
+    getDiagnosis: () => "CORRECT DIAGNOSIS. This is always where we start — because it's the fastest to prove and the highest ROI in the first sprint.",
+    getHealthPenalty: () => -100, // signals full restore
+    diagnosisLabel: () => "CORRECT DIAGNOSIS",
+    isFinal: true,
+    getFieldClient: (idx) => ['ITC Limited','Hindustan Unilever','Raphe mPhibr','DHL'][idx],
+    getFieldText: (idx) => [
+      "ITC Limited's operations team had OTIF data fragmented across ERP systems. Delays were only visible after they'd already cascaded. Heizen built them a unified operations intelligence layer — real-time OTIF tracking, root cause classification, predictive delay identification.",
+      "Hindustan Unilever operated with 1,063 SKUs across distribution channels. Static forecasting models couldn't adapt to dynamic consumption patterns. Heizen built an AI-powered demand forecasting platform — SKU-level forecasting, time-series modeling across product categories, dynamic demand prediction across markets.",
+      "Raphe mPhibr coordinated capital procurement across multiple teams with no structured workflow. Heizen built a structured procurement ticketing platform — centralized request portal, configurable approval workflows, sequential and parallel routing, complete audit trail.",
+      "DHL's operations teams ran critical workflows entirely on Excel. Without validation or change tracking, errors entered silently. Heizen built an intelligent validation and audit logging system directly inside DHL's existing Excel environment. Chor Hung Choy: 'What was once highly manual has now been streamlined into an efficient and scalable solution.'"
+    ][idx],
+    fieldClient: '', fieldText: ''
+  }
+];
+
+const RESULT_CASES = {
+  0: { client: 'ITC Limited', text: "ITC Limited's operations team had OTIF data fragmented across ERP systems. Heizen built a unified operations intelligence layer — real-time OTIF tracking, root cause classification, predictive delay identification. Their ops lead: 'We went from managing by looking backwards to seeing what's going to happen before it does.'" },
+  1: { client: 'Hindustan Unilever', text: "Hindustan Unilever operated with 1,063 SKUs with static forecasting models that couldn't adapt to dynamic consumption patterns. Heizen built an AI-powered demand forecasting platform. Their Supply Chain Planning Lead: 'The planning clarity it gives our teams is something we couldn't have achieved manually.'" },
+  2: { client: 'Raphe mPhibr', text: "Raphe mPhibr had procurement requests initiated through email threads with no structured data, no approval visibility, no audit trail. Heizen built a structured procurement ticketing platform with configurable approval workflows and complete audit trail." },
+  3: { client: 'DHL', text: "DHL ran critical workflows entirely on Excel without structured validation or change tracking. Heizen built an intelligent validation and audit logging system directly inside DHL's existing Excel environment. Chor Hung Choy, Senior Manager: 'What was once highly manual has been streamlined into an efficient and scalable solution.'" }
+};
+
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+let state = {
+  player: { name: '', company: '', role: '' },
+  health: 100,
+  currentRound: 0,
+  finalAnswerIdx: null,
+  leaderboard: JSON.parse(localStorage.getItem('sc_leaderboard') || '[]'),
+  answered: false
+};
+
+// ═══════════════════════════════════════════════════════════════
+// SCREEN MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+let currentScreen = 'attract';
+const screens = ['attract','register','game','results','leaderboard'];
+
+function goTo(screenName, cb) {
+  const overlay = document.getElementById('fade-overlay');
+  overlay.classList.add('fading');
+  setTimeout(() => {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('screen-' + screenName).classList.add('active');
+    currentScreen = screenName;
+    overlay.classList.remove('fading');
+    if (cb) cb();
+    if (screenName === 'game' || screenName === 'results') {
+      document.getElementById('top-bar').classList.add('visible');
+    } else {
+      document.getElementById('top-bar').classList.remove('visible');
+    }
+  }, 400);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ATTRACT SCREEN
+// ═══════════════════════════════════════════════════════════════
+const headlines = [
+  "NORCO FOODS IS IN CRISIS.",
+  "CAN YOU DIAGNOSE THE PROBLEM?",
+  "THE BOARD MEETS IN 3 HOURS."
+];
+let headlineIdx = 0;
+let typewriterTimer = null;
+
+function typewriterEffect(text, el, onDone) {
+  let i = 0;
+  el.textContent = '';
+  const interval = setInterval(() => {
+    if (i < text.length) {
+      el.textContent += text[i++];
+    } else {
+      clearInterval(interval);
+      if (onDone) setTimeout(onDone, 2000);
+    }
+  }, 55);
+}
+
+function cycleHeadline() {
+  const el = document.getElementById('typewriter-text');
+  typewriterEffect(headlines[headlineIdx], el, () => {
+    // erase
+    let eraseInterval = setInterval(() => {
+      const t = el.textContent;
+      if (t.length > 0) {
+        el.textContent = t.slice(0, -1);
+      } else {
+        clearInterval(eraseInterval);
+        headlineIdx = (headlineIdx + 1) % headlines.length;
+        setTimeout(cycleHeadline, 400);
+      }
+    }, 25);
+  });
+}
+
+function startMetricFlicker() {
+  const metrics = [
+    { id: 'm-otif', values: ['73.2%','72.8%','73.5%','71.9%'], bad: true },
+    { id: 'm-stock', values: ['$2.3M','$2.31M','$2.28M','$2.34M'], bad: true },
+    { id: 'm-po', values: ['18.4d','18.7d','18.2d','19.1d'], bad: true },
+    { id: 'm-disc', values: ['47','49','47','51'], bad: true },
+    { id: 'm-delay', values: ['+2.1d','+2.3d','+2.0d','+2.4d'], bad: true }
+  ];
+  metrics.forEach(m => {
+    let vi = 0;
+    setInterval(() => {
+      const el = document.getElementById(m.id);
+      if (el) {
+        vi = (vi + 1) % m.values.length;
+        el.textContent = m.values[vi];
+      }
+    }, 2000 + Math.random() * 3000);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// HEALTH METER
+// ═══════════════════════════════════════════════════════════════
+function setHealth(pct) {
+  state.health = Math.max(0, Math.min(100, pct));
+  const fill = document.getElementById('health-bar-fill');
+  const pctEl = document.getElementById('health-pct');
+  const bar = document.getElementById('top-bar');
+  fill.style.width = state.health + '%';
+  pctEl.textContent = state.health + '%';
+  bar.classList.remove('health-warn','health-crit');
+  if (state.health < 50) {
+    bar.classList.add('health-crit');
+    document.getElementById('critical-badge').classList.add('visible');
+  } else if (state.health < 75) {
+    bar.classList.add('health-warn');
+    document.getElementById('critical-badge').classList.remove('visible');
+  } else {
+    document.getElementById('critical-badge').classList.remove('visible');
+  }
+}
+
+function restoreHealth() {
+  setHealth(100);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ROUND COUNTER
+// ═══════════════════════════════════════════════════════════════
+function setRound(n) {
+  const el = document.getElementById('round-display');
+  el.classList.remove('flip-anim');
+  void el.offsetWidth;
+  el.textContent = n;
+  el.classList.add('flip-anim');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// GAME ROUNDS
+// ═══════════════════════════════════════════════════════════════
+function startGame() {
+  state.health = 100;
+  state.currentRound = 0;
+  state.finalAnswerIdx = null;
+  setHealth(100);
+  goTo('game', () => loadRound(0));
+}
+
+function loadRound(idx) {
+  state.answered = false;
+  const round = ROUNDS[idx];
+  state.currentRound = idx;
+
+  // Update round counter
+  setRound(idx + 1);
+  document.getElementById('alert-round-label').textContent = `ROUND ${idx+1} OF 5`;
+
+  // Update game screen class for final round
+  const gameScreen = document.getElementById('screen-game');
+  if (idx === 4) gameScreen.classList.add('final-round');
+  else gameScreen.classList.remove('final-round');
+
+  // Alert panel
+  const alertPanel = document.getElementById('alert-panel');
+  alertPanel.classList.remove('visible');
+  document.getElementById('alert-title').textContent = round.alertTitle;
+  document.getElementById('alert-desc').textContent = round.alertDesc;
+  setTimeout(() => alertPanel.classList.add('visible'), 100);
+
+  // Question
+  document.getElementById('question-text').textContent = round.question;
+
+  // Answers
+  const grid = document.getElementById('answers-grid');
+  grid.innerHTML = '';
+  round.answers.forEach((ans, i) => {
+    const card = document.createElement('div');
+    card.className = 'answer-card';
+    card.innerHTML = `<div class="answer-letter">${ans.letter}</div><div class="answer-text">${ans.text}</div>`;
+    card.addEventListener('click', () => selectAnswer(i));
+    grid.appendChild(card);
+  });
+
+  // Close reveal panel
+  const revealPanel = document.getElementById('reveal-panel');
+  revealPanel.classList.remove('open');
+
+  // Reset timer bar
+  const timerFill = document.getElementById('timer-bar-fill');
+  timerFill.classList.remove('running');
+  void timerFill.offsetWidth;
+  timerFill.classList.add('running');
+
+  // Next button text
+  const nextBtn = document.getElementById('reveal-next-btn');
+  nextBtn.textContent = idx < 4 ? 'NEXT ROUND →' : 'SEE RESULTS →';
+  nextBtn.classList.remove('visible');
+}
+
+function selectAnswer(answerIdx) {
+  if (state.answered) return;
+  state.answered = true;
+
+  const round = ROUNDS[state.currentRound];
+  const cards = document.querySelectorAll('.answer-card');
+
+  // Highlight selected, fade others
+  cards.forEach((card, i) => {
+    if (i === answerIdx) {
+      card.classList.add('selected');
+      if (round.isSpecial && round.isSpecial(answerIdx)) {
+        card.style.borderColor = 'var(--teal)';
+        card.style.background = 'rgba(29,158,117,0.25)';
+      }
+    } else {
+      card.classList.add('faded');
+    }
+    card.style.pointerEvents = 'none';
+  });
+
+  // Handle health
+  const penalty = round.getHealthPenalty(answerIdx);
+  if (penalty === -100) {
+    setTimeout(() => restoreHealth(), 600);
+  } else if (penalty > 0) {
+    setTimeout(() => setHealth(state.health - penalty), 600);
+  }
+
+  // Track final answer for results
+  if (state.currentRound === 4) {
+    state.finalAnswerIdx = answerIdx;
+  }
+
+  // Build reveal
+  const diagnosis = round.getDiagnosis(answerIdx);
+  const diagLabel = round.diagnosisLabel(answerIdx);
+
+  const revealBanner = document.getElementById('reveal-banner');
+  const revealBannerLabel = document.getElementById('reveal-banner-label');
+  document.getElementById('reveal-diagnosis-text').textContent = diagnosis;
+  revealBannerLabel.textContent = diagLabel;
+
+  let fieldClient, fieldText;
+  if (round.isFinal) {
+    fieldClient = round.getFieldClient(answerIdx);
+    fieldText = round.getFieldText(answerIdx);
+  } else {
+    fieldClient = round.fieldClient;
+    fieldText = round.fieldText;
+  }
+  document.getElementById('reveal-client-name').textContent = fieldClient;
+  document.getElementById('reveal-field-text').textContent = fieldText;
+
+  // Open reveal after 1s
+  setTimeout(() => {
+    document.getElementById('reveal-panel').classList.add('open');
+    setTimeout(() => {
+      document.getElementById('reveal-next-btn').classList.add('visible');
+    }, 2000);
+  }, 800);
+}
+
+// Next round button
+document.getElementById('reveal-next-btn').addEventListener('click', () => {
+  if (state.currentRound < 4) {
+    goTo('game', () => loadRound(state.currentRound + 1));
+  } else {
+    showResults();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════
+// RESULTS
+// ═══════════════════════════════════════════════════════════════
+function showResults() {
+  const name = state.player.name;
+  const h = state.health;
+  const finalIdx = state.finalAnswerIdx !== null ? state.finalAnswerIdx : 0;
+
+  let subheadline;
+  if (h >= 85) subheadline = "Flawless diagnosis. You've done this before.";
+  else if (h >= 60) subheadline = "Strong diagnosis. One blind spot worth discussing.";
+  else subheadline = "NORCO Foods survived. Barely. Let's talk about why.";
+
+  const diagnosisAnswers = [
+    "Visibility — reacting, never predicting",
+    "Forecasting — demand signals too slow and too broad",
+    "Procurement — cycle time broken and untraceable",
+    "Data integrity — nobody trusts the numbers"
+  ];
+  const finalDiag = diagnosisAnswers[finalIdx] || diagnosisAnswers[0];
+  const caseData = RESULT_CASES[finalIdx] || RESULT_CASES[0];
+
+  document.getElementById('results-headline').textContent = `${name} has diagnosed NORCO Foods.`;
+  document.getElementById('results-subheadline').textContent = subheadline;
+  document.getElementById('results-diagnosis-text').textContent = finalDiag;
+  document.getElementById('results-case-client').textContent = caseData.client;
+  document.getElementById('results-case-text').textContent = caseData.text;
+
+  // Save to leaderboard
+  const entry = {
+    name: state.player.name,
+    company: state.player.company,
+    role: state.player.role,
+    health: state.health,
+    diagnosis: finalDiag,
+    timestamp: Date.now()
+  };
+  state.leaderboard.push(entry);
+  state.leaderboard.sort((a, b) => b.health - a.health);
+  if (state.leaderboard.length > 20) state.leaderboard = state.leaderboard.slice(0, 20);
+  localStorage.setItem('sc_leaderboard', JSON.stringify(state.leaderboard));
+
+  renderLeaderboard('results-leaderboard', entry);
+
+  goTo('results');
+}
+
+function renderLeaderboard(containerId, highlightEntry) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const top5 = state.leaderboard.slice(0, 5);
+  if (top5.length === 0) {
+    container.innerHTML = '<div class="lb-empty">No entries yet today</div>';
+    return;
+  }
+  container.innerHTML = top5.map((e, i) => {
+    const isHighlight = highlightEntry && e.name === highlightEntry.name && e.timestamp === highlightEntry.timestamp;
+    return `<div class="leaderboard-entry${isHighlight ? ' highlight' : ''}">
+      <div class="lb-rank${i < 3 ? ' top' : ''}">${i+1}</div>
+      <div class="lb-name-block">
+        <div class="lb-name">${escHtml(e.name)}</div>
+        <div class="lb-company">${escHtml(e.company)} · ${escHtml(e.role)}</div>
+      </div>
+      <div class="lb-score">${e.health}%</div>
+    </div>`;
+  }).join('');
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// REGISTRATION
+// ═══════════════════════════════════════════════════════════════
+document.getElementById('btn-register').addEventListener('click', () => {
+  const name = document.getElementById('input-name').value.trim();
+  const company = document.getElementById('input-company').value.trim();
+  const role = document.getElementById('input-role').value;
+  if (!name || !company || !role) {
+    // Shake empty fields
+    ['input-name','input-company','input-role'].forEach(id => {
+      const el = document.getElementById(id);
+      const val = id === 'input-role' ? el.value : el.value.trim();
+      if (!val) {
+        el.style.borderColor = 'var(--alert)';
+        setTimeout(() => el.style.borderColor = '', 1500);
+      }
+    });
+    return;
+  }
+  state.player = { name, company, role };
+  startGame();
+});
+
+// Allow Enter key on inputs
+['input-name','input-company'].forEach(id => {
+  document.getElementById(id).addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('btn-register').click();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// ATTRACT SCREEN
+// ═══════════════════════════════════════════════════════════════
+document.getElementById('btn-start-game').addEventListener('click', () => {
+  goTo('register', () => {
+    document.getElementById('input-name').focus();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// RESULTS BUTTONS
+// ═══════════════════════════════════════════════════════════════
+document.getElementById('btn-see-fix').addEventListener('click', () => {
+  // Cosmetic — conversation starter
+  document.getElementById('btn-see-fix').textContent = 'FIND NIJANSH AT BOOTH 60S →';
+  setTimeout(() => {
+    document.getElementById('btn-see-fix').textContent = 'SEE HOW WE FIXED THIS →';
+  }, 4000);
+});
+
+document.getElementById('btn-play-again').addEventListener('click', () => {
+  document.getElementById('input-name').value = '';
+  document.getElementById('input-company').value = '';
+  document.getElementById('input-role').value = '';
+  goTo('attract');
+});
+
+// ═══════════════════════════════════════════════════════════════
+// KEYBOARD SHORTCUTS (booth management)
+// ═══════════════════════════════════════════════════════════════
+document.addEventListener('keydown', e => {
+  const key = e.key.toUpperCase();
+
+  // Don't intercept when typing in inputs
+  if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT') return;
+
+  if (key === 'D') {
+    // Return to attract
+    goTo('attract');
+    return;
+  }
+
+  if (key === 'L') {
+    if (currentScreen === 'leaderboard') {
+      goTo('attract');
+    } else {
+      renderFullLeaderboard();
+      goTo('leaderboard');
+    }
+    return;
+  }
+
+  if (key === 'R') {
+    if (confirm('Reset all leaderboard data?')) {
+      state.leaderboard = [];
+      localStorage.removeItem('sc_leaderboard');
+      goTo('attract');
+    }
+    return;
+  }
+
+  // Close leaderboard with any key
+  if (currentScreen === 'leaderboard') {
+    goTo('attract');
+    return;
+  }
+});
+
+function renderFullLeaderboard() {
+  const container = document.getElementById('lb-full-entries');
+  const all = state.leaderboard.slice(0, 10);
+  if (all.length === 0) {
+    container.innerHTML = '<div class="lb-empty">No entries yet. Be the first to play!</div>';
+    return;
+  }
+  container.innerHTML = all.map((e, i) => `
+    <div class="leaderboard-entry${i === 0 ? ' highlight' : ''}">
+      <div class="lb-rank${i < 3 ? ' top' : ''}">${i+1}</div>
+      <div class="lb-name-block">
+        <div class="lb-name">${escHtml(e.name)}</div>
+        <div class="lb-company">${escHtml(e.company)} · ${escHtml(e.role)}</div>
+      </div>
+      <div class="lb-score">${e.health}%</div>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════════
+window.addEventListener('load', () => {
+  cycleHeadline();
+  startMetricFlicker();
+  setHealth(100);
+});
+</script>
+</body>
+</html>
